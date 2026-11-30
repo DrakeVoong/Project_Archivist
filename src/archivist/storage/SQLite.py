@@ -33,10 +33,11 @@ class SQLDB:
     """
 
     def __init__(self):
-        self._connect()
+        # self.conn: sqlite3.Connection | None = None
+        self.conn = self._connect()
         self._create_tables()
 
-    def _connect(self):
+    def _connect(self) -> sqlite3.Connection:
         """Open the DB file and set per-connection pragmas.
 
         foreign_keys is per-connection and must be set on every connect.
@@ -44,12 +45,14 @@ class SQLDB:
         writers wait (up to 5s) instead of failing immediately.
         """
         log.info("Connecting to SQLite")
-        self.conn = sqlite3.connect(CONV_PATH / "conversations.db")
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.execute("PRAGMA journal_mode = WAL")
-        self.conn.execute("PRAGMA synchronous = NORMAL")
-        self.conn.execute("PRAGMA busy_timeout = 5000")
+        conn = sqlite3.connect(CONV_PATH / "conversations.db")
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA busy_timeout = 5000")
+
+        return conn
 
     def _create_tables(self):
         """Create the schema on a fresh DB, or verify the version on an existing one.
@@ -280,7 +283,12 @@ class SQLDB:
     def load_conversation(self, conv_uuid:uuid.UUID) -> Conversation:
         return Conversation.from_dict(self.get_conversation(conv_uuid))
 
+    def close(self):
+        conn = getattr(self, "conn", None)
+        if conn is not None:
+            conn.close()
+            log.info("Closed SQLite connection")
+
     def __del__(self):
         """Close the connection when the object is garbage collected."""
-        self.conn.close()
-        log.info("Closed SQLite connection")
+        self.close()
