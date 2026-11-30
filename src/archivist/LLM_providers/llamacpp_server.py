@@ -142,6 +142,32 @@ class LlamaCPPServer(Provider):
                     chunk = json.loads(data)
                     yield chunk
 
+    def generate_openai_stream(self, messages: Iterable[ChatCompletionMessageParam], sampling_config:SamplingConfig, 
+                        tools: Iterable[ChatCompletionToolUnionParam] | None = None):
+        log.info("Streaming response")
+        with self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                tools=tools if tools else omit,
+                # Sampling
+                temperature=sampling_config.temperature,
+                top_p=sampling_config.top_p,
+                presence_penalty=sampling_config.presence_penalty,
+                extra_body=sampling_config.get_openai_llamacpp_kwargs(),
+                stream=True
+                ) as stream:
+            for chunk in stream:
+                timings = getattr(chunk, "timings", None)
+                if timings is not None:
+                    log.info(
+                        "Response generated (tok/s=%.2f, cached=%s, prompt=%s, predicted=%s)",
+                        timings["predicted_per_second"],
+                        timings["cache_n"],
+                        timings["prompt_n"],
+                        timings["predicted_n"],
+                    )      
+                yield chunk
+
     def get_status(self):
         if self.port == -1:
             log.warning("llama-server is not running")

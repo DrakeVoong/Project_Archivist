@@ -43,13 +43,41 @@ def main():
         log.info("User turn")
         user_input = input("User: ")
 
+
         log.info("Assistant turn")
+        reasoning_received = False
+        tool_call_received = False  
+        tool_result_received = False
+        content_received = False
         for msg in harness.send_message(user_input):
-            if isinstance(msg, AssistantMessage) and msg.content.text != "":
-                print(f"{msg.name}: {msg.content.text}")
-            elif isinstance(msg, ToolMessage):
-                # print/format tool output
-                ...
+            if msg["type"] == "reasoning":
+                tool_result_received = False
+                if not reasoning_received:
+                    print("-------- Reasoning --------")
+                    reasoning_received = True
+
+                print(msg["content"],end="",flush=True)
+            elif msg["type"] == "tool_call":
+                if not tool_call_received:
+                    print("\n-------- Tool Calls --------")
+                    tool_call_received = True
+
+                print(f"{msg["content"]["name"]}({msg["content"]["arguments"]})",flush=True)
+            elif msg["type"] == "tool_result":
+                reasoning_received = False
+                tool_call_received = False
+                if not tool_result_received:
+                    print("\n-------- Tool Results --------")
+                    tool_result_received = True
+                print(f"{msg["content"]["name"]} -> {msg["content"]["result"][:30]}",flush=True)
+            elif msg["type"] == "response":
+                if not content_received: 
+                    print("\n-------- Content --------")
+                    content_received = True
+
+                print(msg["content"],end="",flush=True)
+        print()
+
 
 
 if __name__ == "__main__":

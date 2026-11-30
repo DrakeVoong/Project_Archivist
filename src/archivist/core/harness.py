@@ -65,54 +65,99 @@ class Harness:
         self.db.insert_message_node(node, self.conversation)
         return node
 
-    def send_message(self, text: str, user_name: str = "User") -> Iterator[Message]:
+    def send_message(self, text: str, user_name: str = "User") -> Iterator[dict]:
         user_msg = UserMessage(user_name, Content(text))
         log.info("Received user message: %s", user_msg.id)
         self.add_and_save(user_msg)
         yield from self._run_turn()
 
-    def _run_turn(self) -> Iterator[Message]:
+    def _run_turn(self) -> Iterator[dict]:
         log_tool_names = []
         while True:
             context = self.build_context()
-            response = self.provider.generate_openai(context, self.agent.sampling, get_tools())
-            assistant_response = response.choices[0].message.content
 
-            if assistant_response is None:
-                assistant_response = ""
+            text_content = []
+            reasoning_content = []
+            tool_call_buffers: dict[int, dict[str, str]] = {}
+            finish_reason = ""
+            model = ""
 
-            tool_calls:list[ToolCall] = []
-            log_tool_names = []
-            if response.choices[0].finish_reason == "tool_calls":
-                raw_tool_calls = response.choices[0].message.tool_calls
-                if not raw_tool_calls:
-                    raise ValueError("Expected tool calls but got none.")
-                for tool_call in raw_tool_calls:
-                    if tool_call.type != "function":
-                        raise ValueError("Unsupported custom tool call.")
-                    tool_calls.append(ToolCall(tool_call.id, tool_call.function.name, tool_call.function.arguments))
-                    log_tool_names.append(f"{tool_call.function.name}")
+            # Parse streaming tokens
+            for chunk in self.provider.generate_openai_stream(context, self.agent.sampling, get_tools()):
+                model = chunk.model or model
+                if not chunk.choices:
+                    continue
 
+                choice = chunk.choices[0]
+                if choice.finish_reason:
+                    finish_reason = choice.finish_reason
+
+                delta = choice.delta
+
+                # Reasoning
+                reasoning_delta = getattr(delta, "reasoning_content", None)
+                if reasoning_delta:
+                    reasoning_content.append(reasoning_delta)
+                    yield {"type":"reasoning", "content":reasoning_delta}
+
+                # Final Response
+                if delta.content:
+                    text_content.append(delta.content)
+                    yield  {"type":"response", "content":delta.content}
+
+                # Tool calls
+                if delta.tool_calls:
+                    for tc in delta.tool_calls:
+                        if tc.type is not None and tc.type != "function":
+                            raise ValueError("Unsupported custom tool call.")
+
+                        if tc.index not in tool_call_buffers:
+                            tool_call_buffers[tc.index] = {"id": "", "name": "", "arguments": []}
+
+                        buf = tool_call_buffers[tc.index]
+                        if tc.id:
+                            buf["id"] = tc.id
+                        if tc.function:
+                            if tc.function.name:
+                                buf["name"] = tc.function.name
+                            if tc.function.arguments:
+                                buf["arguments"].append(tc.function.arguments)
+
+            # Create the tool call object
+            # This is to track what the assistant tool calls were in a message
+            tool_calls: list[ToolCall] = []
+            log_tool_names: list[str] = []
+            for idx in sorted(tool_call_buffers):
+                buf = tool_call_buffers[idx]
+                tool_calls.append(ToolCall(buf["id"], buf["name"], "".join(buf["arguments"])))
+                log_tool_names.append(buf["name"])
+                yield {"type":"tool_call", "content": {"name":buf["name"], "arguments":"".join(buf["arguments"])}}
+
+            if finish_reason == "tool_calls" and not tool_calls:
+                raise ValueError("Expected tool calls but got none.")
 
             # build AssistantMessage from response (with tool_calls if any)
-            assistant_content = Content(assistant_response)
+            assistant_content = Content("".join(text_content))
             assistant_message = AssistantMessage(self.agent.name, 
                                             assistant_content, 
-                                            getattr(response.choices[0].message, "reasoning_content", None), 
-                                            response.model, 
-                                            response.choices[0].finish_reason, 
+                                            "".join(reasoning_content), 
+                                            model, 
+                                            finish_reason,
                                             tuple(tool_calls)
                                             )
             self.add_and_save(assistant_message)
-            yield assistant_message  # interface receives tool-call intent OR final reply here
 
-            if response.choices[0].finish_reason != "tool_calls":
+
+            if finish_reason != "tool_calls":
                 log.info("Received assistant message: %s", assistant_message.id)
                 break
 
+            # Call the functions/tools and append to conversation
             log.info("Received tool call(s): %s", ", ".join(log_tool_names))
             for tool_call in tool_calls:
                 args = json.loads(tool_call.arguments)
-                tool_content = Content(call_tool(tool_call.name, args))
+                tool_result = call_tool(tool_call.name, args)
+                tool_content = Content(tool_result)
                 tool_message = ToolMessage(tool_call.name, tool_content, tool_call.id)
                 self.add_and_save(tool_message)
+                yield {"type":"tool_result", "content":{"name":tool_call.name, "result":tool_result}}
