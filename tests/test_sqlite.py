@@ -20,7 +20,7 @@ def test_init_creates_tables(monkeypatch, tmp_path):
     db = sqlite_mod.SQLDB()
 
     version = db.conn.execute("PRAGMA user_version").fetchone()[0]
-    assert version == 3
+    assert version == 4
     db.close()
 
 
@@ -83,3 +83,19 @@ def test_missing_conversation_raises(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         db.get_conversation(uuid.uuid4())
     db.close()
+
+
+def test_insert_standalone_message(monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlite_mod, "CONV_PATH", tmp_path)
+    db = sqlite_mod.SQLDB()
+
+    summary = AssistantMessage("CLaRA", Content("Conversation summary"), model="local", finish_reason="stop")
+    db.insert_message(summary, sqlite_mod.Source.SUMMARY)
+
+    msg_row = db.conn.execute("SELECT source, role FROM message WHERE uuid = ?", (str(summary.id),)).fetchone()
+    link_row = db.conn.execute("SELECT 1 FROM conversation_message WHERE message_uuid = ?", (str(summary.id),)).fetchone()
+    db.close()
+
+    assert msg_row["source"] == sqlite_mod.Source.SUMMARY
+    assert msg_row["role"] == "assistant"
+    assert link_row is None
