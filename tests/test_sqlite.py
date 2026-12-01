@@ -99,3 +99,40 @@ def test_insert_standalone_message(monkeypatch, tmp_path):
     assert msg_row["source"] == sqlite_mod.Source.SUMMARY
     assert msg_row["role"] == "assistant"
     assert link_row is None
+
+
+def test_active_node_persisted_across_branches(monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlite_mod, "CONV_PATH", tmp_path)
+    db = sqlite_mod.SQLDB()
+
+    conv = Conversation()
+    u1 = conv.append(UserMessage("User", Content("hi")))
+    a1 = conv.append(AssistantMessage("CLaRA", Content("first reply"), model="local", finish_reason="stop"))
+    conv.branch(AssistantMessage("CLaRA", Content("second reply"), model="local", finish_reason="stop"), parent=u1)
+    conv.active_node = a1
+
+    db.insert_conversation(conv)
+    loaded = db.load_conversation(conv.conv_uuid)
+    db.close()
+
+    assert loaded.active_node is not None
+    assert loaded.active_node.message.id == a1.message.id
+
+
+def test_insert_message_node_updates_active_node(monkeypatch, tmp_path):
+    monkeypatch.setattr(sqlite_mod, "CONV_PATH", tmp_path)
+    db = sqlite_mod.SQLDB()
+
+    conv = Conversation()
+    u1 = conv.append(UserMessage("User", Content("hi")))
+    db.insert_message_node(u1, conv)
+
+    a1 = conv.append(AssistantMessage("CLaRA", Content("hello"), model="local", finish_reason="stop"))
+    db.insert_message_node(a1, conv)
+
+    loaded = db.load_conversation(conv.conv_uuid)
+    db.close()
+
+    assert len(loaded.uuid_index) == 2
+    assert loaded.active_node is not None
+    assert loaded.active_node.message.id == a1.message.id

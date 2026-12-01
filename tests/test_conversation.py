@@ -63,6 +63,7 @@ def test_from_dict():
                 "tool_calls": [],
             },
         ],
+        "active_node_uuid": assistant_id
     }
 
     conv = Conversation.from_dict(data)

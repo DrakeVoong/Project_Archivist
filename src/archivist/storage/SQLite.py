@@ -45,6 +45,7 @@ class SQLDB:
         CONVERSATION = """CREATE TABLE IF NOT EXISTS conversation (
             uuid    TEXT NOT NULL PRIMARY KEY,
             title   TEXT,
+            active_node_uuid TEXT REFERENCES conversation_message(message_uuid) ON DELETE SET NULL,
             time_ns INTEGER NOT NULL
         ) STRICT;"""
 
@@ -121,8 +122,8 @@ class SQLDB:
     def _ensure_conversation(self, conv: Conversation):
         """Insert the conversation row if missing; leaves existing title untouched."""
         self.conn.execute(
-            "INSERT OR IGNORE INTO conversation (uuid, title, time_ns) VALUES (?, ?, ?)",
-            (str(conv.conv_uuid), conv.title, conv.time_ns),
+            "INSERT OR IGNORE INTO conversation (uuid, title, active_node_uuid, time_ns) VALUES (?, ?, ?, ?)",
+            (str(conv.conv_uuid), conv.title, None, conv.time_ns),
         )
 
     def _insert_message_rows(self, msg: Message, source: Source):
@@ -163,6 +164,13 @@ class SQLDB:
             (str(node.message.id), str(conv_uuid), parent_uuid),
         )
 
+    def _update_conversation_active_node(self, conv_uuid: uuid.UUID, active_node: MessageNode | None):
+        active_id = None if active_node is None else str(active_node.message.id)
+        self.conn.execute(
+            "UPDATE conversation SET active_node_uuid = ? WHERE uuid = ?",
+            (active_id, str(conv_uuid)),
+        )
+
     def insert_message(self, msg: Message, source: Source):
         """Persist a standalone message outside of any conversation."""
         with self.conn:
@@ -174,24 +182,26 @@ class SQLDB:
         with self.conn:
             self._ensure_conversation(conv)
             self._insert_conversation_node(node, conv.conv_uuid)
+            self._update_conversation_active_node(conv.conv_uuid, conv.active_node)
         log.debug("Inserted message node %s into conversation %s", node.message.id, conv.conv_uuid)
 
     def insert_conversation(self, conv: Conversation):
         """Persist an entire in-memory conversation in one transaction."""
         with self.conn:
             self.conn.execute(
-                "INSERT INTO conversation (uuid, title, time_ns) VALUES (?, ?, ?)",
-                (str(conv.conv_uuid), conv.title, conv.time_ns),
+                "INSERT INTO conversation (uuid, title, active_node_uuid, time_ns) VALUES (?, ?, ?, ?)",
+                (str(conv.conv_uuid), conv.title, None, conv.time_ns),
             )
             # Relies on uuid_index insertion order so parents exist before children.
             for node in conv.uuid_index.values():
                 self._insert_conversation_node(node, conv.conv_uuid)
+            self._update_conversation_active_node(conv.conv_uuid, conv.active_node)
 
     def get_conversation(self, conv_uuid: uuid.UUID) -> dict:
         """Load every message in a conversation (all branches), oldest first."""
         conv_key = str(conv_uuid)
         conv_row = self.conn.execute(
-            "SELECT uuid, title, time_ns FROM conversation WHERE uuid = ?",
+            "SELECT uuid, title, active_node_uuid, time_ns FROM conversation WHERE uuid = ?",
             (conv_key,),
         ).fetchone()
         if conv_row is None:
@@ -234,6 +244,7 @@ class SQLDB:
             "uuid": conv_key,
             "time_ns": conv_row["time_ns"],
             "title": conv_row["title"],
+            "active_node_uuid": conv_row["active_node_uuid"],
             "messages": messages,
         }
 

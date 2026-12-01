@@ -32,6 +32,8 @@ class Conversation:
             if parent:
                 parent.children.append(node)
             conv._register(node)
+        if data.get("active_node_uuid"):
+            conv.active_node = conv.uuid_index[uuid.UUID(data["active_node_uuid"])]
         return conv
 
     def is_empty(self) -> bool:
