@@ -1,12 +1,11 @@
 import inspect
-from pathlib import Path
-import re
 import logging
+import re
 
 log = logging.getLogger(__name__)
 
 
-from archivist.config.settings import PROJECT_ROOT, resolve_path
+from archivist.config.settings import resolve_path
 
 TOOLS = {}
 
@@ -134,10 +133,7 @@ def edit_file(relative_path:str, old_str:str, new_str:str) -> bool:
     with open(full_path, "w") as f:
         f.write(new_contents)
 
-    if contents != new_contents:
-        return True
-    else:
-        return False
+    return contents != new_contents
 
 @tool
 def ls(relative_path:str) -> list:

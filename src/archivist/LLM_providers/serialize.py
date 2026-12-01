@@ -1,5 +1,16 @@
-from archivist.core.type import Message, UserMessage, AssistantMessage, ToolMessage, SystemMessage
-from openai.types.chat import ChatCompletionMessageParam, ChatCompletionAssistantMessageParam 
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageParam,
+)
+
+from archivist.core.type import (
+    AssistantMessage,
+    Message,
+    SystemMessage,
+    ToolMessage,
+    UserMessage,
+)
+
 
 # TODO: support for different content .
 def convert_to_openai(message: Message) -> ChatCompletionMessageParam:

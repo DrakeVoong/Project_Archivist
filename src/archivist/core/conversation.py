@@ -1,11 +1,11 @@
+import logging
 import time
 import uuid
-import logging
 
 log = logging.getLogger(__name__)
 
-from archivist.core.type import MessageNode, Message, message_from_row
 from archivist.core.exceptions import EmptyConversationError
+from archivist.core.type import Message, MessageNode, message_from_row
 
 
 class Conversation:

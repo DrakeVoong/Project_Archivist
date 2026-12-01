@@ -1,22 +1,20 @@
-from dataclasses import dataclass
 import json
+import logging
 import subprocess
-import requests
 from typing import Generator, Iterable
-from openai import OpenAI
+
+import requests
 from openai import OpenAI, omit
 from openai.types.chat import (
     ChatCompletion,
-    ChatCompletionChunk,
     ChatCompletionMessageParam,
     ChatCompletionToolUnionParam,
 )
-import logging
 
 log = logging.getLogger(__name__)
 
+from archivist.config.settings import DATA_PATH, LOG_PATH, settings
 from archivist.core.type import SamplingConfig
-from archivist.config.settings import settings, LOG_PATH, DATA_PATH
 from archivist.llm_providers.provider import Provider
 
 

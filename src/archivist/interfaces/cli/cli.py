@@ -1,13 +1,13 @@
 import argparse
-from pathlib import Path
 import logging
+from pathlib import Path
 
 log = logging.getLogger("archivist.interfaces.cli.cli" if __name__ == "__main__" else __name__)
 
-from archivist.core.harness import Harness
-from archivist.core.type import Message, Content, UserMessage, AssistantMessage, SystemMessage, ToolMessage, ToolCall
 from archivist.config.settings import CONV_PATH, LOG_PATH
+from archivist.core.harness import Harness
 from archivist.core.logger import setup_logging
+
 
 def command_arguments():
     parser = argparse.ArgumentParser()

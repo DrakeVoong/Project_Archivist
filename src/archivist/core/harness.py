@@ -1,25 +1,28 @@
-import time
-from openai.types.chat import ChatCompletionMessageParam
 import json
-import argparse
-from pathlib import Path
-from collections.abc import Iterator
 import logging
+import time
+from collections.abc import Iterator
+
+from openai.types.chat import ChatCompletionMessageParam
 
 log = logging.getLogger("archivist.core.harness" if __name__ == "__main__" else __name__)
 
 from archivist.core.agent import Agent
 from archivist.core.conversation import Conversation
 from archivist.core.exceptions import TimeoutError
-from archivist.core.type import Message, Content, UserMessage, AssistantMessage, SystemMessage, ToolMessage, ToolCall
-from archivist.llm_providers.provider import Provider
+from archivist.core.tool import call_tool, get_tools
+from archivist.core.type import (
+    AssistantMessage,
+    Content,
+    Message,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+    UserMessage,
+)
 from archivist.llm_providers.llamacpp_server import LlamaCPPServer
 from archivist.llm_providers.serialize import convert_to_openai
 from archivist.storage.SQLite import SQLDB
-from archivist.core.tool import call_tool, get_tools
-from archivist.config.settings import CONV_PATH, LOG_PATH
-from archivist.core.logger import setup_logging
-
 
 # llama-server can take a while loading a model on local hardware
 TIMEOUT = 30

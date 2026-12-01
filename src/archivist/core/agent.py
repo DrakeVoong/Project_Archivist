@@ -3,8 +3,8 @@ import logging
 
 log = logging.getLogger(__name__)
 
-from archivist.core.type import SamplingConfig
 from archivist.config.settings import AGENT_PATH
+from archivist.core.type import SamplingConfig
 
 # System instruction is static for now
 # No agent specific hyperparameters
