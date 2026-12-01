@@ -13,5 +13,6 @@
     "--batch-size": 1024,
     "--ubatch-size": 512,
     "--threads": 8,
-    "--threads-batch": 8
+    "--threads-batch": 8,
+    "--reasoning-budget": 2048
 }
