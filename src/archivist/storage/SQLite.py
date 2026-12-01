@@ -24,7 +24,7 @@ class SQLDB:
     """SQLite storage for messages and conversations."""
 
     def __init__(self):
-        self.conn: sqlite3.Connection | None = self._connect()
+        self.conn: sqlite3.Connection = self._connect()
         self._create_tables()
 
     def _connect(self) -> sqlite3.Connection:
