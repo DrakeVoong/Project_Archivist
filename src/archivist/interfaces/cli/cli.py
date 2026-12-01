@@ -39,6 +39,11 @@ def main():
 
     harness = Harness()
 
+    conversation_uuids = harness.get_conversations()
+    print("---------- Conversation list ----------")
+    for i in range(len(conversation_uuids)):
+        print(conversation_uuids[i])
+
     while True:
         log.info("User turn")
         user_input = input("User: ")

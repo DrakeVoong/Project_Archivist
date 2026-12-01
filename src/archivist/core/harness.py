@@ -1,11 +1,12 @@
 import json
 import logging
 import time
+import uuid
 from collections.abc import Iterator
 
 from openai.types.chat import ChatCompletionMessageParam
 
-log = logging.getLogger("archivist.core.harness" if __name__ == "__main__" else __name__)
+log = logging.getLogger(__name__)
 
 from archivist.core.agent import Agent
 from archivist.core.conversation import Conversation
@@ -153,6 +154,8 @@ class Harness:
 
             if finish_reason != "tool_calls":
                 log.info("Received assistant message: %s", assistant_message.id)
+                if self.conversation.title == "":
+                    yield {"type":"title", "content":self.generate_title()}
                 break
 
             # Call the functions/tools and append to conversation
@@ -164,3 +167,30 @@ class Harness:
                 tool_message = ToolMessage(tool_call.name, tool_content, tool_call.id)
                 self.add_and_save(tool_message)
                 yield {"type":"tool_result", "content":{"name":tool_call.name, "result":tool_result}}
+
+
+
+    def get_conversations(self) -> list[uuid.UUID]:
+        conversation_uuids = self.db.list_conversation_uuids()
+        log.info("Received %s conversations from db.", len(conversation_uuids))
+        return conversation_uuids
+
+    def generate_title(self) -> str:
+
+        user_message = UserMessage("user", Content("Generate a title for this conversation."))
+
+        # TEMPORARY THIS WILL BREAK CONVERSATION FLOW
+        # produces a foreign key constrain on insert_message_node -> _insert_conversation_node
+        self.conversation.append(user_message)
+
+        context = self.build_context()
+        title_generator = Agent("title")
+        response = self.provider.generate_openai(context, title_generator.sampling)
+
+        title_content = response.choices[0].message.content
+        if title_content:
+            log.info("Generated title: %s", title_content)
+            return title_content
+        else:
+            log.error("Title generator did not return a message content.")
+            raise ValueError()

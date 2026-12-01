@@ -248,6 +248,13 @@ class SQLDB:
             "messages": messages,
         }
 
+    def list_conversation_uuids(self) -> list[uuid.UUID]:
+        rows = self.conn.execute(
+            "SELECT uuid FROM conversation ORDER BY time_ns DESC, rowid DESC"
+        )
+        return [uuid.UUID(r["uuid"]) for r in rows]
+
+
     def load_conversation(self, conv_uuid: uuid.UUID) -> Conversation:
         return Conversation.from_dict(self.get_conversation(conv_uuid))
 
