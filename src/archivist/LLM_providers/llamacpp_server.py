@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import signal
 import subprocess
 from typing import Generator, Iterable
 
@@ -56,8 +58,15 @@ class LlamaCPPServer(Provider):
 
         command = [self.llama_server_path, "--models-dir", settings.LLMS_DIR, *config]
         # Start llama-server
+        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
         with open(self.log_file, 'w') as f:
-            self.process = subprocess.Popen(command, stdout=f, stderr=subprocess.STDOUT, text=True)
+            self.process = subprocess.Popen(
+                command,
+                stdout=f,
+                stderr=subprocess.STDOUT,
+                text=True,
+                creationflags=creationflags,
+            )
             self.running = True
 
         return 1
@@ -76,8 +85,16 @@ class LlamaCPPServer(Provider):
         log.info("Starting llama-server on port %s (model=%s)", self.port, model)
         log.debug("llama-server command: %s", command)
         # Execute the llama-server command as a seperate process
+        creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
         with open(self.log_file, 'w') as f:
-            self.process = subprocess.Popen(command, stdout=f, stderr=subprocess.STDOUT, text=True)
+            self.process = subprocess.Popen(
+                command,
+                stdout=f,
+                stderr=subprocess.STDOUT,
+                text=True,
+                creationflags=creationflags,
+                env={**os.environ, "LLAMA_MOE_CACHE_TRACE": str(LOG_PATH / "moe_trace.bin")},
+            )
             self.running = True
 
         return 1
@@ -188,8 +205,17 @@ class LlamaCPPServer(Provider):
         """
 
         if self.running and self.process:
-            self.process.terminate()
-            self.process.wait()
+            if self.process.poll() is None:
+                # Send CTRL_BREAK_EVENT on Windows so llama-server exits cleanly and flushes stats/trace
+                if os.name == "nt":
+                    self.process.send_signal(signal.CTRL_BREAK_EVENT)
+                else:
+                    self.process.terminate()
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.terminate()
+                    self.process.wait()
             self.running = False
             log.info("Stopped llama-server on port %s", self.port)
 

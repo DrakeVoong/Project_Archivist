@@ -27,6 +27,8 @@ from archivist.storage.SQLite import SQLDB
 
 # llama-server can take a while loading a model on local hardware
 TIMEOUT = 30
+
+TITLE_WORD_LIMIT = 4
 class Harness:
     def __init__(self):
         log.info("Harness started")
@@ -37,7 +39,7 @@ class Harness:
 
     def _start_provider(self) -> LlamaCPPServer:
         llama_cpp = LlamaCPPServer("5002")
-        llama_cpp.connect_model("Qwen3.6-35B-A3B-UD-Q4_K_M.gguf")
+        llama_cpp.connect_model("Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf")
 
         start = time.time()
         while llama_cpp.get_status() != 200:
@@ -48,13 +50,13 @@ class Harness:
 
         return llama_cpp
 
-    def build_context(self) -> list[ChatCompletionMessageParam]:
+    def build_context(self, agent:Agent) -> list[ChatCompletionMessageParam]:
         """
         The system prompt/context is rebuilt every conversation so switching models is simple
         """
         message_nodes = self.conversation.get_message_chain()
 
-        system_content = Content(self.agent.system_instruct)
+        system_content = Content(agent.system_instruct)
         system_message = SystemMessage("system", system_content)
         system_message = convert_to_openai(system_message)
 
@@ -78,7 +80,7 @@ class Harness:
     def _run_turn(self) -> Iterator[dict]:
         log_tool_names = []
         while True:
-            context = self.build_context()
+            context = self.build_context(self.agent)
 
             text_content = []
             reasoning_content = []
@@ -168,29 +170,29 @@ class Harness:
                 self.add_and_save(tool_message)
                 yield {"type":"tool_result", "content":{"name":tool_call.name, "result":tool_result}}
 
-
-
-    def get_conversations(self) -> list[uuid.UUID]:
-        conversation_uuids = self.db.list_conversation_uuids()
-        log.info("Received %s conversations from db.", len(conversation_uuids))
-        return conversation_uuids
+    def get_conversations(self) -> dict[uuid.UUID,str]:
+        conversations = self.db.list_conversation()
+        log.info("Received %s conversations from db.", len(conversations))
+        return conversations
 
     def generate_title(self) -> str:
+        title_prompt = UserMessage("user", Content("Generate a title for this conversation."))
+        title_param = convert_to_openai(title_prompt)
 
-        user_message = UserMessage("user", Content("Generate a title for this conversation."))
-
-        # TEMPORARY THIS WILL BREAK CONVERSATION FLOW
-        # produces a foreign key constrain on insert_message_node -> _insert_conversation_node
-        self.conversation.append(user_message)
-
-        context = self.build_context()
         title_generator = Agent("title")
+        context = self.build_context(title_generator)
+        context.append(title_param)
         response = self.provider.generate_openai(context, title_generator.sampling)
 
-        title_content = response.choices[0].message.content
-        if title_content:
-            log.info("Generated title: %s", title_content)
-            return title_content
-        else:
+        title_content = (response.choices[0].message.content or "").strip()
+        if not title_content:
             log.error("Title generator did not return a message content.")
             raise ValueError()
+
+        if title_content.count(" ") > TITLE_WORD_LIMIT - 1:
+            log.error("Generated title too long")
+
+        self.conversation.title = title_content
+        self.db.update_conversation_title(self.conversation.conv_uuid, title_content)
+        log.info("Generated title: %s", title_content)
+        return title_content

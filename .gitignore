@@ -37,3 +37,6 @@ src/archivist/interfaces/webui/static/svg/folder.svg
 src/archivist/interfaces/webui/static/svg/message-circle.svg
 src/archivist/interfaces/webui/static/svg/messages.svg
 
+# AI
+GEMINI.md
+.agents/

@@ -171,6 +171,13 @@ class SQLDB:
             (active_id, str(conv_uuid)),
         )
 
+    def update_conversation_title(self, conv_uuid:uuid.UUID, title:str):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE conversation SET title = ? WHERE uuid = ?",
+                (title, str(conv_uuid)),
+            )
+
     def insert_message(self, msg: Message, source: Source):
         """Persist a standalone message outside of any conversation."""
         with self.conn:
@@ -196,6 +203,7 @@ class SQLDB:
             for node in conv.uuid_index.values():
                 self._insert_conversation_node(node, conv.conv_uuid)
             self._update_conversation_active_node(conv.conv_uuid, conv.active_node)
+
 
     def get_conversation(self, conv_uuid: uuid.UUID) -> dict:
         """Load every message in a conversation (all branches), oldest first."""
@@ -248,11 +256,11 @@ class SQLDB:
             "messages": messages,
         }
 
-    def list_conversation_uuids(self) -> list[uuid.UUID]:
+    def list_conversation(self) -> dict[uuid.UUID, str]:
         rows = self.conn.execute(
-            "SELECT uuid FROM conversation ORDER BY time_ns DESC, rowid DESC"
+            "SELECT uuid, title FROM conversation ORDER BY time_ns DESC, rowid DESC"
         )
-        return [uuid.UUID(r["uuid"]) for r in rows]
+        return {uuid.UUID(r["uuid"]): r["title"] or "" for r in rows}
 
 
     def load_conversation(self, conv_uuid: uuid.UUID) -> Conversation:
