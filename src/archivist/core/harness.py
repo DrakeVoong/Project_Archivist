@@ -114,6 +114,7 @@ class Harness:
                 # Tool calls
                 if delta.tool_calls:
                     for tc in delta.tool_calls:
+                        log.info(tc)
                         if tc.type is not None and tc.type != "function":
                             raise ValueError("Unsupported custom tool call.")
 
@@ -128,6 +129,8 @@ class Harness:
                                 buf["name"] = tc.function.name
                             if tc.function.arguments:
                                 buf["arguments"].append(tc.function.arguments)
+                                content = {"token":tc.function.arguments, "index":tc.index, "id":tc.id}
+                                yield {"type":"tool_call", "content":content}
 
             # Create the tool call object
             # This is to track what the assistant tool calls were in a message
@@ -137,7 +140,6 @@ class Harness:
                 buf = tool_call_buffers[idx]
                 tool_calls.append(ToolCall(buf["id"], buf["name"], "".join(buf["arguments"])))
                 log_tool_names.append(buf["name"])
-                yield {"type":"tool_call", "content": {"name":buf["name"], "arguments":"".join(buf["arguments"])}}
 
             if finish_reason == "tool_calls" and not tool_calls:
                 raise ValueError("Expected tool calls but got none.")

@@ -39,27 +39,41 @@ def chatting(harness:Harness, user_input:str):
     content_received = False
     for msg in harness.send_message(user_input):
         if msg["type"] == "reasoning":
+            tool_call_received = False
             tool_result_received = False
+            content_received = False
             if not reasoning_received:
                 print("-------- Reasoning --------")
                 reasoning_received = True
 
             print(msg["content"],end="",flush=True)
         elif msg["type"] == "tool_call":
+            reasoning_received = False
+            tool_result_received = False
+            content_received = False
             if not tool_call_received:
                 print("\n-------- Tool Calls --------")
                 tool_call_received = True
+                
+            if msg["content"]["id"] and msg["content"]["index"] > 0:
+                print()
 
-            print(f"{msg["content"]["name"]}({msg["content"]["arguments"]})",flush=True)
+            print(msg["content"]["token"],end="",flush=True)
         elif msg["type"] == "tool_result":
             reasoning_received = False
             tool_call_received = False
+            content_received = False
             if not tool_result_received:
                 print("\n-------- Tool Results --------")
                 tool_result_received = True
-            print(f"{msg["content"]["name"]} -> {msg["content"]["result"][:30]}",flush=True)
+
+            preview = msg["content"]["result"][:30].replace("\n", "\\n")
+            print(f"{msg["content"]["name"]} -> {preview}",flush=True)
         elif msg["type"] == "response":
             if not content_received: 
+                reasoning_received = False
+                tool_call_received = False
+                tool_result_received = False
                 print("\n-------- Content --------")
                 content_received = True
 
