@@ -1,17 +1,19 @@
 # Project Archivist
 
+Project name to be determined.  
+Possible candidate CLaRA - Compulsive Liar and Reckless Assistant
+
 ## Description
 
-Project Archivist is a tool meant to help, organize, and manage internet information. With the use of workflow/diagram, allows the user to customize the specific steps of their own AI agents. 
+Project Archivist is a tool meant assist the user at organizing and managing internet information. Using a harness and multi-agent architecture. Assumes that the agent WILL hallucinate, be malicious, and have ulterior motives due to prompt injections and other sources of uncertainty.
 
 ## Installation
 
 >This project does *NOT* host the LLM.<br>
->An OpenAI API Endpoint will be needed. (e.g. /v1/chat/completions)
+>An OpenAI API Endpoint will be needed. (e.g. locahost:8080/v1/chat/completions)
 >
 >Local LLM compute
 >- Open-source: [llama.cpp](https://github.com/ggml-org/llama.cpp?tab=readme-ov-file), [vllm](https://github.com/vllm-project/vllm)<br>
->- Closed-source: [LM Studio](https://lmstudio.ai/)<br>
 >
 >Cloud/API: [OpenAI](https://chatgpt.com), [Anthropic](https://claude.ai/)
 
@@ -26,21 +28,26 @@ pip install uv
 
 # 3. (Optional) Create environment
 uv venv
-source .venv/bin/activate       # Linux/macOS
 source .venv\Scripts\activate   # Windows
 
 # 4. Install dependencies
 uv sync
 
 # 5. Run setup
-python setup.py
+# ~/project_archivist/
+python src/archivist/core/harness.py
 ```
 
 ## Road Map
-- [ ] Complete workflow functions
-- [ ] Vector databases integration with agents
-- [ ] Add wikipedia knowledge
+Must Do
+- Implement logging to track call stack
+- Stream tokens into terminal
+- turn harness into a class so that it can be used by interfaces
+- add find all occurances in multiple files (helpful for large file structures)
+- fix find_all_occurances error
+    - when an agent tries to call into a directory the full absolute path is exposed to the agent
+    - better error handling techniques when returning data to agent
 
-## Future Features
-- Simulate conversation with other agents to allow primary agent to "grow" and "learn" from experiences over time
-- Tag based storage for fast and efficient searching of personal documents, internet information, videos, etc
+Nice to Do
+- Implement an atomic file writing procedure
+    - copy file, write to temp file, replace file 

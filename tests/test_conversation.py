@@ -1,76 +1,74 @@
+import uuid
 import pytest
 
-from modules.message_manager import Message_Node, Conversation, MessageAddressError
+from archivist.core.conversation import Conversation
+from archivist.core.exceptions import EmptyConversationError
+from archivist.core.type import AssistantMessage, Content, UserMessage
 
 
-def test_message_node_creation():
-    message1 = Message_Node("Adam", "User", "Hello, how are you?")    
-
-    assert str(message1) == (f"Name - Adam, Role - User, id - {message1.id},"
-                             f" text - Hello, how are you?, time - {message1.time}, address - "
-                            )
-
-def test_add_message_empty_conversation():
-    empty_conv = Conversation()
-
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    with pytest.raises(MessageAddressError):
-        empty_conv.add_message(message1, "00")
-
-def test_add_message_empty():
-    empty_conv = Conversation()
-
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    empty_conv.add_message(message1, "")
-
-    assert str(empty_conv.get_message("0")) == str(message1)
-
-def test_get_message_empty_conversation():
-    empty_conv = Conversation()
-    with pytest.raises(MessageAddressError):
-        empty_conv.get_message("0")
-
-def test_get_message_empty_string():
+def test_empty_conversation_raises():
     conv = Conversation()
+    with pytest.raises(EmptyConversationError):
+        conv.get_message_chain()
 
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    conv.add_message(message1, "")
-    with pytest.raises(MessageAddressError):
-        conv.get_message("")
 
-def test_get_message():
+def test_append_and_branch():
     conv = Conversation()
+    user_node = conv.append(UserMessage("User", Content("hi")))
+    first_reply = conv.append(AssistantMessage("CLaRA", Content("hello v1")))
+    second_reply = conv.branch(AssistantMessage("CLaRA", Content("hello v2")), parent=user_node)
 
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    conv.add_message(message1, "")
+    chain = conv.get_message_chain()
+    assert [node.message.content.text for node in chain] == ["hi", "hello v2"]
+    assert user_node.children == [first_reply, second_reply]
 
-    assert str(conv.get_message("0")) == str(message1)
 
-
-def test_delete_message():
+def test_get_msg_from_uuid():
     conv = Conversation()
+    msg = UserMessage("User", Content("hello"))
+    node = conv.append(msg)
 
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    conv.add_message(message1, "")
-    message2 = Message_Node("Message 2", "Assistant", "I'm doing well, thank you for asking!")
-    conv.add_message(message2, "0")
+    assert conv.get_msg_from_uuid(msg.id) is node
+    assert conv.get_msg_from_uuid(uuid.uuid4()) is None
 
-    conv.delete_message("00")
-    with pytest.raises(MessageAddressError):
-        conv.get_message("00")
 
-def test_get_conv_list_empty():
-    conv = Conversation()
-    assert conv.get_conv_list() == []
+def test_from_dict():
+    conv_id = str(uuid.uuid4())
+    user_id = str(uuid.uuid4())
+    assistant_id = str(uuid.uuid4())
 
-def test_get_conv_list():
-    conv = Conversation()
+    data = {
+        "uuid": conv_id,
+        "title": "Test Chat",
+        "time_ns": 1000,
+        "messages": [
+            {
+                "uuid": user_id,
+                "parent_uuid": None,
+                "role": "user",
+                "name": "User",
+                "time_ns": 100,
+                "content": [{"text": "hello"}],
+            },
+            {
+                "uuid": assistant_id,
+                "parent_uuid": user_id,
+                "role": "assistant",
+                "name": "CLaRA",
+                "time_ns": 200,
+                "content": [{"text": "hi there"}],
+                "reasoning": None,
+                "model": "local",
+                "finish_reason": "stop",
+                "tool_calls": [],
+            },
+        ],
+        "active_node_uuid": assistant_id
+    }
 
-    message1 = Message_Node("Message 1", "User", "Hello, how are you?")
-    conv.add_message(message1, "")
-    message2 = Message_Node("Message 2", "Assistant", "I'm doing well, thank you for asking!")
-    conv.add_message(message2, "0")
+    conv = Conversation.from_dict(data)
+    chain = conv.get_message_chain()
 
-    assert conv.get_conv_list() == [message1.to_json(), message2.to_json()]
-
-# TODO: add test case for loading json memory
+    assert conv.conv_uuid == uuid.UUID(conv_id)
+    assert conv.title == "Test Chat"
+    assert [node.message.content.text for node in chain] == ["hello", "hi there"]
