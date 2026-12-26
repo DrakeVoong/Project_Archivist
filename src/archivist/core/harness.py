@@ -114,7 +114,6 @@ class Harness:
                 # Tool calls
                 if delta.tool_calls:
                     for tc in delta.tool_calls:
-                        log.info(tc)
                         if tc.type is not None and tc.type != "function":
                             raise ValueError("Unsupported custom tool call.")
 
@@ -198,3 +197,9 @@ class Harness:
         self.db.update_conversation_title(self.conversation.conv_uuid, title_content)
         log.info("Generated title: %s", title_content)
         return title_content
+
+    def load_conversation(self, uuid:uuid.UUID):
+        self.conversation = self.db.load_conversation(uuid)
+
+        for i, (msg_uuid, msg_node) in enumerate(self.conversation.uuid_index.items()):
+            yield {"index":i, "msg_uuid":msg_uuid, "msg_node":msg_node}

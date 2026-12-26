@@ -80,34 +80,50 @@ def chatting(harness:Harness, user_input:str):
             print(msg["content"],end="",flush=True)
     print()
 
-# Conversation list
-# show user the conversation stored in db
-def print_conversation_list(harness:Harness):
-    conversations = harness.get_conversations()
-    print("---------- Conversation list ----------")
-    for conv_uuid, title in conversations.items():
-        print(f"{conv_uuid}: {title}")
-
 PAGE_PRINT_LIMIT = 10
 def conversation_switch(harness:Harness):
-    print("---------- Conversation list ----------")
     conversations = harness.get_conversations()
+    conv_list = list(conversations.items())
+
+    if not conv_list:
+        print("No conversations stored.")
+        return None
 
     start = 0
-    while start <= len(conversations):
-        batch_count = 0
-        if batch_count < 10:
-            for i, (conv_uuid, title) in enumerate(conversations.items()):
-                print(f"{conv_uuid}: {title}")
-                batch_count += 1
-                start += 1
-
-        user_input = input(f"Showing: {start} of {len(conversations)}\n Enter [num] to select conversation or next to see next page.")
-
-        if user_input.lower() != "next":
-            break
+    while True:
+        page = conv_list[start:start + PAGE_PRINT_LIMIT]
+        print("---------- Conversation list ----------")
+        for num, (conv_uuid, title) in enumerate(page, start=start + 1):
+            print(f"{num}: {title}")
 
 
+        shown = min(start+PAGE_PRINT_LIMIT, len(conv_list))
+        user_input = input(
+            f"Showing: {start + 1} of {shown}"
+            "\nEnter [num] to select, 'next' for next page, 'q' to quit:\n"
+        ).strip().lower()
+
+        if user_input == "q":
+            return None
+
+        if user_input == "next":
+            if start + PAGE_PRINT_LIMIT >= len(conv_list):
+                print("No more conversations.")
+                continue
+            start += PAGE_PRINT_LIMIT
+            continue
+
+        if not user_input.isdigit() or not 1 <= int(user_input) <= len(conv_list):
+            print("Invalid selection.")
+            continue
+
+        break
+    selected = conv_list[int(user_input) - 1]
+
+    for message in harness.load_conversation(selected[0]):
+        print(f"\n-------- {message["msg_node"].message.role} --------")
+        print(message["msg_node"].message.content.text)
+        
 
 def main():
     args = command_arguments()
@@ -121,15 +137,14 @@ def main():
 
     harness = Harness()
 
-    print_conversation_list(harness)
-
     while True:
         log.info("User turn")
+        print("-------- User --------")
         user_input = input("User: ")
 
         if user_input.startswith("/"):
-            # parse commands
-            continue
+            if user_input.strip().lower() == "/conv_switch":
+                conversation_switch(harness)
         else:
             chatting(harness, user_input)
 
