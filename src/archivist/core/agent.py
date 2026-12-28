@@ -31,4 +31,4 @@ class Agent:
                     raise FileNotFoundError(f'File {sampling_path} not found.') 
 
         with open(sampling_path) as f:
-            return SamplingConfig(**json.load(f))
+            return SamplingConfig(**json.load(f)["sampling"])
