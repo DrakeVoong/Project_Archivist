@@ -27,8 +27,9 @@ from archivist.storage.SQLite import SQLDB
 
 # llama-server can take a while loading a model on local hardware
 TIMEOUT = 30
-
 TITLE_WORD_LIMIT = 4
+REPEAT_TOOL_LIMIT = 3
+
 class Harness:
     def __init__(self):
         log.info("Harness started")
@@ -36,6 +37,7 @@ class Harness:
         self.agent = Agent("CLaRA") # primary agent
         self.conversation = Conversation()
         self.provider = self._start_provider()
+        self.tool_hashes = []
 
     def _start_provider(self) -> LlamaCPPServer:
         llama_cpp = LlamaCPPServer("5002")
@@ -78,7 +80,6 @@ class Harness:
         yield from self._run_turn()
 
     def _run_turn(self) -> Iterator[dict]:
-        log_tool_names = []
         while True:
             context = self.build_context(self.agent)
 
@@ -165,9 +166,22 @@ class Harness:
             log.info("Received tool call(s): %s", ", ".join(log_tool_names))
             for tool_call in tool_calls:
                 args = json.loads(tool_call.arguments)
+
+                # Tool loop detection
+                tool_hash = {"name":tool_call.name, "args":args}
+                self.tool_hashes.append(tool_hash)
+                count = self.tool_hashes.count(tool_hash)
+                if count > REPEAT_TOOL_LIMIT:
+                    log.warning("Repeated Tool call hash: %s called %d times with identical arguments.", tool_call.name, count)
+
+                # Tool Error detection
                 tool_result = call_tool(tool_call.name, args)
+                success = True
+                if tool_result.startswith("Error: "):
+                    success = False
+
                 tool_content = Content(tool_result)
-                tool_message = ToolMessage(tool_call.name, tool_content, tool_call.id)
+                tool_message = ToolMessage(tool_call.name, tool_content, tool_call.id, success)
                 self.add_and_save(tool_message)
                 yield {"type":"tool_result", "content":{"name":tool_call.name, "result":tool_result}}
 
