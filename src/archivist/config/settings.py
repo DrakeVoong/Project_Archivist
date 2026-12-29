@@ -6,10 +6,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 # Data paths
 DATA_PATH = PROJECT_ROOT / "data"
+AGENT_PATH = DATA_PATH / "agents"
 CONV_PATH = DATA_PATH / "conversations"
 LOG_PATH = DATA_PATH / "logs"
-AGENT_PATH = DATA_PATH / "agents"
-
 CONFIG_PATH = DATA_PATH / "config.json"
 
 class Settings:
@@ -45,6 +44,11 @@ class Settings:
     #         raise ValueError(
     #             f"Missing config keys: {', '.join(missing)}"
             # )
+
+    def _create_data_folders(self):
+        AGENT_PATH.mkdir(parents=True, exist_ok=True)
+        CONV_PATH.mkdir(parents=True, exist_ok=True)
+        LOG_PATH.mkdir(parents=True, exist_ok=True)
         
     def edit_config(self, key, value):
         if key not in self.config:
