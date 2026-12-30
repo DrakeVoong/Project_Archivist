@@ -1,6 +1,10 @@
 import inspect
 import logging
 import re
+import os
+import uuid
+import tempfile
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -73,22 +77,24 @@ def call_tool(name, args):
 
 
 @tool
-def read_file(relative_path: str, offset:int = 0) -> str:
+def read_file(relative_path: str, start_line: int, end_line: int) -> str:
     """
-    Read a file and return the 4096 characters.
-    You can set an offset amount, but the default is 0.
+    Read a file and return the contents from start_line to end_line, inclusively.
 
     Use this when you need the text of a file on disk.  
-    While you are continually reading the file (calling read_file() in succession) set the offset to increments of 4096, so that the overlapping characters do not overfill your context window.
+    While you are continually reading the file (calling read_file() in succession) set the start_line to be the previous end_line, so that the overlapping characters do not overfill your context window.
     """
     full_path = resolve_path(relative_path)
 
     if full_path.is_dir():
         raise IsADirectoryError(f"Expected a file, got a directory: {relative_path}")
 
-    with open(full_path) as f:
-        f.seek(offset)
-        return f.read(4096)
+    if not full_path.exists():
+        raise FileNotFoundError(f"File not found: {relative_path}")
+
+    with open(full_path, encoding="utf-8", errors="replace") as f:
+        lines = f.readlines()
+        return "\n".join(lines[start_line-1:end_line])
 
 @tool
 def find_all_occurances_in_file(relative_path: str, substring:str) -> list[int]:
@@ -102,21 +108,22 @@ def find_all_occurances_in_file(relative_path: str, substring:str) -> list[int]:
 
     if full_path.is_dir():
         raise IsADirectoryError(f"Expected a file, got a directory: {relative_path}")
+    
+    if not full_path.exists():
+        raise FileNotFoundError(f"File not found: {relative_path}")
 
-    with open(full_path) as f:
+    with open(full_path, encoding="utf-8", errors="replace") as f:
         contents = f.read()
 
-    positions = [match.start() for match in re.finditer(substring, contents)]
-
+    positions = [match.start() for match in re.finditer(re.escape(substring), contents)]
     return positions
 
 
 # @tool
-def edit_file(relative_path:str, old_str:str, new_str:str) -> bool:
+def edit_file(relative_path:str, old_str:str, new_str:str) -> str:
     """
     Edit a file by replacing the old text with the new desired text.  
     old_str must match EXACTLY to a section of text in the file.  
-    This will replace ALL occurances of old_str.  
     This will return True for success.  
 
     Use this when you need to edit a file, you must read the file first.
@@ -126,14 +133,40 @@ def edit_file(relative_path:str, old_str:str, new_str:str) -> bool:
     if full_path.is_dir():
         raise IsADirectoryError(f"Expected a file, got a directory: {relative_path}")
 
-    with open(full_path) as f:
+    if not full_path.exists():
+        raise FileNotFoundError(f"File not found: {relative_path}")
+
+
+    with open(full_path, encoding="utf-8", errors="replace") as f:
         contents = f.read()
-        new_contents = contents.replace(old_str, new_str)
+        if contents.count(old_str) == 0:
+            raise ValueError("Lines being replaced does not occur in file.")
+        elif contents.count(old_str) > 1:
+            raise ValueError("Lines being replaced occurs more than once in the file.")
+        
+        new_contents = contents.replace(old_str, new_str, 1)
 
-    with open(full_path, "w") as f:
-        f.write(new_contents)
+    temp_path = None
 
-    return contents != new_contents
+    try:
+        with tempfile.NamedTemporaryFile(mode = "w", encoding="utf-8", 
+            dir=full_path.parent, delete=False) as tmp:
+            tmp.write(new_contents)
+            temp_path = tmp.name
+
+        os.replace(temp_path, full_path)
+
+        idx = contents.find(old_str)
+        start_line = contents[:idx].count("\n")
+        old_count = len(old_str.splitlines())
+        new_count = len(new_str.splitlines())
+
+        return f"@@ -{start_line+1},{old_count} +{start_line+1},{new_count} @@"
+    except BaseException:
+        if temp_path is not None:
+            Path(temp_path).unlink(missing_ok=True)
+        raise
+
 
 @tool
 def ls(relative_path:str) -> list:
